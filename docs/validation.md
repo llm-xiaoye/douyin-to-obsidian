@@ -1,19 +1,25 @@
-# 验证方式与范围
+# Validation
 
-在全新的 Python 3.12 虚拟环境中安装本仓库的 requirements.lock.txt，再运行 pip check 和完整 unittest：
+## Current update — 2026-11-04
 
-~~~sh
+- Standalone package: **125 tests passed**, zero failures, errors, or skips.
+- Coverage includes interview detection from original material, required question drafts, atomic knowledge/question/catalog saves, duplicate rejection, stale merge hashes, personal-content preservation, and rollback on write failure.
+- The full suite also covers routing, collection parsing, cache integrity, attachments, review logs, installation, and module origins.
+- Earlier development runs exposed incomplete test fixtures and a test imported from a separate author-listing package. Those runs are not reported as passes. Fixtures now follow the five-tag contract; unrelated external-package tests are not shipped.
+- Tests used Python 3.12.14 and temporary vaults. This update did not perform a live Douyin import or a fresh dependency installation.
+
+## Reproduce
+
+Create a Python 3.12 virtual environment, install the locked dependencies, and run:
+
+```sh
 python -m pip install -r requirements.lock.txt
 python -m pip check
 python -B -m unittest discover -s tests -v
-~~~
+```
 
-测试使用临时 Vault、合成材料和显式替代的外部接口，覆盖分享自动路由、收藏夹解析、缓存与作品 ID 绑定、材料准备、笔记与附件、查重、复审、索引日志、事务回滚、安装配置和模块来源。测试只加载本仓库的脚本。
+Tests use synthetic material and explicit substitutes for external interfaces. Only this repository's scripts are loaded. The package maintains its own current vault index and import log, preserves historical source cells, and does not rebuild unrelated legacy catalogs.
 
-知识总索引和导入总日志由本仓库维护。日志摘要显示总记录数，历史来源单元格仍被保留。目录检查命令只读取当前 Vault 的这两份文件，不合并其他目录或维护额外视图。
+Offline tests do not establish current Douyin API availability, account permissions, cookie validity, or recognition quality for arbitrary media. Doctor checks local configuration and dependency discovery. Installation, online access, and real imports require their own observations.
 
-离线回归、依赖安装与实际在线导入分别判断。单元测试不能证明抖音接口、账号权限或 Cookie 当前可用，也不能证明任意素材的转写和识别质量。doctor 只检查本机配置和依赖发现。
-
-本文给出当前源码的验证方法；具体测试结果以对应提交或 Release 的运行记录为准。
-
-当前业务脚本的 SHA-256 见 [源码指纹](core-source-sha256.json)。
+Current business-script checksums are recorded in [core-source-sha256.json](core-source-sha256.json). A commit on main does not change previously published release archives.

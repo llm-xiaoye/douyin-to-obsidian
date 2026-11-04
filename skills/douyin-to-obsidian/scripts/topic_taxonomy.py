@@ -8,6 +8,25 @@ from __future__ import annotations
 import re
 
 ROOT = "知识库"
+QUESTION_ROOT = "面试题库"
+BAD_PART = re.compile(r'[\\/:*?"<>|\[\]#^\x00-\x1f]')
+QUESTION_TOPICS = ("大模型基础", "Prompt与推理", "RAG", "Agent", "训练与微调",
+                   "推理与部署", "评测与安全", "系统设计与工程", "项目与表达")
+SOURCE_WORDS = ("抖音", "KI", "DY", "视频", "文章", "图文")
+
+
+def validate_question_category(category: list[str]) -> list[str]:
+    """面试题库/<一级>/<子方向>: exactly two levels below the root; folders may be new."""
+    if not isinstance(category, list) or len(category) != 3 or category[0] != QUESTION_ROOT:
+        raise ValueError("面试题目录须为 [\"面试题库\", 一级, 子方向] 三段")
+    for part in category[1:]:
+        if (not isinstance(part, str) or not part or part != part.strip() or len(part) > 24
+                or BAD_PART.search(part) or part.startswith(".")):
+            raise ValueError("面试题目录名必须简短，不得含路径符号或隐藏目录")
+        if part in SOURCE_WORDS or part in ("面试", QUESTION_ROOT, ROOT):
+            raise ValueError("来源、媒体形式不能作为面试题目录")
+    return category
+
 AGENT = ("基础与架构", "记忆管理", "上下文管理", "工具与技能", "规划与控制", "质量与安全", "实践与案例")
 MEMORY = ("体系与分层", "写入与更新", "检索与调用", "遗忘与评测")
 CONTEXT = ("组织与注入", "压缩与摘要", "长任务与恢复")

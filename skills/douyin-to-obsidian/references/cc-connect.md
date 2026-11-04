@@ -67,6 +67,8 @@ cc-connect 命令正文末尾 `DY_RAW_ARGUMENTS_BEGIN` 标记之后的文本是�
 
 ## 3. 逐条提炼并提交
 
+先检查 ready.interview_required。为 true 时还必须读取 interview-notes.md，查询 question_catalog_file，写 interview_file 与题目正文；知识笔记和题目在同一事务提交。标题最多60字，tags恰好5个去重关键词。非面试作品不写题目，已有作品仍跳过；仅处理本次作品，不扩展到作者主页。最终依据 commit.questions 汇报新增/合并题目数量与标题，备份记录不计为题目。
+
 开始提炼前阅读本 skill 的 `references/knowledge-notes.md`。执行其中的个人学习规范：专有名词首次出现就地解释，难点按专业说明加通俗解释的顺序讲清，正文按固定骨架书写并包含有依据的“模型补充”（补充知识/纠错与边界/模型判断），不能仅复述材料；提交时脚本会校验骨架。后续循环使用同一个 `run_dir`：
 
 ```sh

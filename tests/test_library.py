@@ -15,7 +15,7 @@ import unified_store
 A = '7659111274168454401'
 B = '7659111274168454402'
 URL_A = f'https://www.douyin.com/video/{A}'
-ANALYSIS = {'title': '记忆的状态与历史', 'category': ['AI', 'Agent记忆'], 'tags': ['agent', 'memory'], 'insight': '分开状态与历史证据'}
+ANALYSIS = {'title': '记忆的状态与历史', 'category': ['AI', 'Agent记忆'], 'tags': ['agent', 'memory', '状态', '历史', '证据'], 'insight': '分开状态与历史证据'}
 
 class LibraryTests(unittest.TestCase):
     def setUp(self):

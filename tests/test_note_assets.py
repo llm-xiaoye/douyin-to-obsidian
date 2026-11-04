@@ -19,7 +19,7 @@ import note_assets
 import pipeline
 
 VID = '7652616197779915496'
-ANALYSIS = {'title':'图记忆的机制', 'category':['AI','Agent记忆'], 'tags':['memory'], 'insight':'将关系和有效时间一起解释',
+ANALYSIS = {'title':'图记忆的机制', 'category':['AI','Agent记忆'], 'tags':['memory', '状态', '证据', '关系', '检验'], 'insight':'将关系和有效时间一起解释',
  'reviewed_pages':[1,2], 'learning_review':{'learning_goal':'能依据条件选择表示方式',
  'key_claims':[{'claim':'关系与有效时间应分别核验','evidence':'图文第 1 页','section':'机制'}, {'claim':'模型判断', 'evidence':'测试材料', 'section':'模型判断'}],
  'application':'将新旧任职记录代入查询', 'uncertainties':[]}}

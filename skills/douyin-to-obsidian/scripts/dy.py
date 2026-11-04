@@ -152,7 +152,9 @@ def report(state):
             "source_complete": state.get("source_complete", False),
             "complete": finished and state.get("source_complete", False) and not counts["failed"],
             "counts": counts, "warnings": state["warnings"], "collections": state["collections"],
-            "saved_notes": [{"title": i.get("knowledge_title", i.get("title")), "note": i["note"]} for i in state["items"] if i["status"] == "saved"],
+            "saved_notes": [{"title": i.get("knowledge_title", i.get("title")), "note": i["note"],
+                             "questions": i.get("questions", [])}
+                            for i in state["items"] if i["status"] == "saved"],
             "failures": failures, "retry_links": retry_links,
             "retry_command": "/dy " + " ".join(retry_links) if retry_links else ""}
 
@@ -227,9 +229,22 @@ def call_pipeline(function, args, config):
     return json.loads(output.getvalue().strip().splitlines()[-1])
 
 
+def prepare_questions(item, config):
+    import question_bank
+    bundle = pipeline.load_json(item["bundle"])
+    raw = pipeline.load_json(item["artifacts"]["transcript_file"])
+    item["interview_required"] = question_bank.requires_interview(bundle, raw)
+    target = Path(item["artifacts"]["analysis_file"]).parent
+    catalog = target / "question-catalog.json"
+    pipeline.write_json(catalog, question_bank.catalog(Path(config["vault"]).expanduser().resolve(), config))
+    item["artifacts"].update(interview_file=str(target / "interview.json"),
+                             question_catalog_file=str(catalog))
+
+
 def ready_result(item):
     return {"status": "ready", "id": item["id"], "source_url": item["url"],
             "source_title": item["title"], "media_kind": item.get("kind", "video"),
+            "interview_required": bool(item.get("interview_required")),
             "collections": item["collections"], **item["artifacts"]}
 
 
@@ -260,6 +275,10 @@ def prepare_worker(run, state, item, config):
 
 
 def prepare_parallel(run, state, config, workers):
+    for item in state["items"]:
+        if item["status"] == "ready":
+            prepare_questions(item, config)
+    write_state(run, state)
     pending = [item for item in state["items"] if item["status"] not in TERMINAL | {"ready"}]
     with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         futures = {pool.submit(prepare_worker, str(run), state, item, config): item for item in pending}
@@ -379,6 +398,8 @@ def next_item(run, state, config, prepare_all=False):
             write_state(run, state)
             continue
         if item["status"] == "ready":
+            prepare_questions(item, config)
+            write_state(run, state)
             if prepare_all:
                 continue
             return ready_result(item)
@@ -411,6 +432,7 @@ def next_item(run, state, config, prepare_all=False):
                                        "analysis_file": str(target / "analysis.json"), "reason_file": str(target / "reason.txt"),
                                        "catalog_file": str(catalog_path),
                                        "image_files": [str(bundle_path.parent / p["file"]) for p in bundle.get("images", [])]})
+                prepare_questions(item, config)
         except Exception as exc:
             safe_reason = str(exc) if isinstance(exc, (ValueError, pipeline.image_posts.StageError)) else type(exc).__name__
             item.update(status="failed", stage=getattr(exc, "stage", stage),
@@ -465,7 +487,8 @@ def commit(run, state, config, vid):
                                    summary=str(target / "knowledge.md"), vault=config["vault"],
                                    title=title, collection=item["collections"] or None, tag=tags,
                                    archive_source=False), config)
-        item.update(status=result["status"], stage="done", note=result["note"], knowledge_title=result.get("title", title))
+        item.update(status=result["status"], stage="done", note=result["note"], knowledge_title=result.get("title", title),
+                    questions=result.get("questions", []))
         if result.get("unified_sync_warning"):
             state["warnings"].append({"scope": "知识总索引/导入总日志", "reason": result["unified_sync_warning"]})
         write_state(run, state)

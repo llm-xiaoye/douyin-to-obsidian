@@ -67,7 +67,7 @@ class PipelineTests(unittest.TestCase):
                 'segments': [{'start': 0, 'end': 0.01, 'text': 'Synthetic speech.'}], 'audio_sha256': digest})
             summary = cache / 'summary.md'
             summary.write_text('> 一句话结论：测试结论。\n\n## 核心要点\n\n- 一\n- 二\n- 三\n\n## A synthetic note\n\nTest content.\n\n## 模型补充\n\n### 补充知识\n\n补充。\n\n### 纠错与边界\n\n边界。\n\n### 模型判断\n\n判断。\n\n## 自测\n\n题与答。\n')
-            pipeline.write_json(cache/'analysis.json', {'title':'可读的知识主题', 'category':['领域','主题'], 'tags':['测试'], 'insight':'独立知识结论', 'learning_review': {'learning_goal': '用材料建立可检验的知识', 'key_claims': [{'claim': '可复用知识结论', 'evidence': '测试材料转写', 'section': 'A synthetic note'}, {'claim': '模型判断', 'evidence': '测试材料', 'section': '模型判断'}], 'application': '用独立输入检验结果', 'uncertainties': []}})
+            pipeline.write_json(cache/'analysis.json', {'title':'可读的知识主题', 'category':['领域','主题'], 'tags':['测试','材料证据','知识提炼','模型判断','应用检验'], 'insight':'独立知识结论', 'learning_review': {'learning_goal': '用材料建立可检验的知识', 'key_claims': [{'claim': '可复用知识结论', 'evidence': '测试材料转写', 'section': 'A synthetic note'}, {'claim': '模型判断', 'evidence': '测试材料', 'section': '模型判断'}], 'application': '用独立输入检验结果', 'uncertainties': []}})
             args = argparse.Namespace(bundle=str(cache/'bundle.json'), summary=str(summary), vault=str(vault), analysis=str(cache/'analysis.json'),
                                       title=None, collection=None, tag=None, archive_source=True)
             config = {'notes_dir': 'notes', 'attachments_dir': 'attachments'}

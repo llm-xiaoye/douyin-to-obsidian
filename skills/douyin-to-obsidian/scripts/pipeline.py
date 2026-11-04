@@ -380,9 +380,19 @@ def save(args, config):
     else:
         # New notes use the shared skeleton (explicit revisions of old notes keep their layout).
         validate_note_skeleton(body, analysis["title"], analysis_data)
+        import question_bank
+        interview_file = Path(analysis_file).resolve().parent / "interview.json"
+        questions = []
+        if question_bank.requires_interview(bundle, raw):
+            if not interview_file.is_file():
+                raise ValueError("该作品含“面试”，需要 interview.json 与题目正文；尚未保存本条。")
+            questions = question_bank.load_interview(interview_file, interview_file.parent)
+        elif interview_file.exists():
+            raise ValueError("非面试类作品禁止提交 interview.json；尚未保存本条。")
         author = {"nickname": bundle.get("author"), "sec_uid": bundle.get("author_id")}
         result = library.save_note(effective, vid, analysis, body, args.collection or bundle.get("collections", []),
-                                   images=images, source_url=bundle["source_url"], author=author)
+                                   images=images, source_url=bundle["source_url"], author=author,
+                                   questions=questions)
     # Explicit opt-in archive stays separate from the knowledge prose.
     if getattr(args, "archive_source", False) and result["written"]:
         attachment_dir = library.inside(Path(effective["vault"]), config.get("attachments_dir", "附件"))

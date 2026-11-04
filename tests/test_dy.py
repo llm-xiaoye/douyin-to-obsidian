@@ -65,7 +65,145 @@ class DyTests(unittest.TestCase):
 
     def write_knowledge(self, ready):
         Path(ready['knowledge_file']).write_text('> 一句话结论：测试结论。\n\n## 核心要点\n\n- 一\n- 二\n- 三\n\n## 原理\n\nSynthetic standalone knowledge.\n\n## 模型补充\n\n### 补充知识\n\n补充。\n\n### 纠错与边界\n\n边界。\n\n### 模型判断\n\n判断。\n\n## 自测\n\n题与答。\n')
-        pipeline.write_json(ready['analysis_file'], {'title': 'Synthetic knowledge', 'tags': ['测试'], 'category': ['领域','主题'], 'insight': '测试知识结论', 'learning_review': {'learning_goal': '用材料建立可检验的知识', 'key_claims': [{'claim': '可复用知识结论', 'evidence': '测试材料转写', 'section': '原理'}, {'claim': '模型判断', 'evidence': '测试材料', 'section': '模型判断'}], 'application': '用独立输入检验结果', 'uncertainties': []}})
+        pipeline.write_json(ready['analysis_file'], {'title': 'Synthetic knowledge', 'tags': ['测试', '知识提炼', '模型判断', '应用检验', '材料证据'], 'category': ['领域','主题'], 'insight': '测试知识结论', 'learning_review': {'learning_goal': '用材料建立可检验的知识', 'key_claims': [{'claim': '可复用知识结论', 'evidence': '测试材料转写', 'section': '原理'}, {'claim': '模型判断', 'evidence': '测试材料', 'section': '模型判断'}], 'application': '用独立输入检验结果', 'uncertainties': []}})
+
+
+    def interview_ready(self, ids=FIRST):
+        import unified_store
+        self.config.update(unified_only=True, notes_dir="知识库")
+        (self.vault / unified_store.INDEX_NAME).write_bytes(unified_store.render_index([]))
+        (self.vault / unified_store.LOG_NAME).write_bytes(unified_store.render_log([]))
+        run, state, config = self.create_run(ids)
+        dy.plan(run, state, config)
+        def prepare(args, cfg):
+            self.fake_prepare(args, cfg)
+            _, vid = pipeline.normalize_url(args.source)
+            path = Path(cfg["cache_dir"]) / vid / "bundle.json"
+            bundle = pipeline.load_json(path)
+            bundle["title"] = "Agent 面试：如何设计可靠工具调用"
+            bundle["author_id"] = "MS4wLjABAAAAfixture_author"
+            pipeline.write_json(path, bundle)
+        with patch.object(pipeline, "prepare", side_effect=prepare), \
+             patch.object(pipeline, "transcribe", side_effect=self.fake_transcribe):
+            ready = dy.next_item(run, state, config, prepare_all=True)["ready"]
+        return run, state, config, ready
+
+    def write_question(self, ready, merge=None):
+        import question_bank
+        path = Path(ready["interview_file"]).parent / "question-1.md"
+        parts = []
+        for section in question_bank.SECTIONS:
+            content = "- 第一点\n- 第二点\n- 第三点" if section == "答题要点" else "有证据的回答与边界。"
+            parts.append("## " + section + "\n\n" + content)
+        path.write_text("\n\n".join(parts))
+        question = {"action": "new", "category": ["面试题库", "Agent", "工具调用"],
+                    "title": "如何设计可靠的工具调用", "tags": ["Agent", "工具调用", "校验", "重试", "幂等"],
+                    "insight": "用校验与幂等控制调用风险", "body_file": path.name}
+        if merge:
+            question.update(action="merge", target=merge["path"], expected_sha256=merge["sha256"])
+        pipeline.write_json(ready["interview_file"], {"questions": [question]})
+
+    def test_interview_classification_uses_original_video_and_image_material(self):
+        import question_bank
+        for bundle, raw in [({"title": "面试题"}, {"text": "内容"}),
+                            ({"caption": "面试"}, {"text": "内容"}),
+                            ({}, {"text": "完整转写末尾的面试问题"}),
+                            ({"media_kind": "image"}, {"caption": "面试图文", "text": "OCR"})]:
+            self.assertTrue(question_bank.requires_interview(bundle, raw))
+        self.assertFalse(question_bank.requires_interview({"title": "普通作品"},
+                                                         {"text": "实际材料", "asr_model": "面试模型"}))
+
+    def test_interview_requires_questions_and_commits_deduplicated_atomic_result(self):
+        import question_bank
+        import unified_store
+        run, state, config, rows = self.interview_ready()
+        ready = rows[0]
+        self.assertTrue(ready["interview_required"])
+        self.assertIn("questions", pipeline.load_json(ready["question_catalog_file"]))
+        self.write_knowledge(ready)
+        state["items"][0]["interview_required"] = False  # Cannot bypass source classification.
+        with self.assertRaisesRegex(ValueError, "interview.json"):
+            dy.commit(run, state, config, FIRST)
+        self.assertIsNone(pipeline.library.find_existing(self.vault, FIRST))
+        self.assertEqual(question_bank.scan_questions(self.vault, config), [])
+        self.write_question(ready)
+        result = dy.commit(run, state, config, FIRST)
+        self.assertEqual(result["status"], "saved")
+        self.assertEqual(result["questions"][0]["action"], "新增面试题")
+        question = question_bank.scan_questions(self.vault, config)[0]
+        self.assertEqual(question["source_aweme_ids"], [FIRST])
+        index, logs = unified_store.load(self.vault)
+        self.assertEqual(len(index), 2)
+        self.assertEqual([r[2] for r in logs], ["新增", "新增面试题"])
+        self.assertEqual(logs[-1][7], "Test")
+        self.assertEqual(dy.commit(run, state, config, FIRST)["status"], "exists")
+        self.assertEqual(len(unified_store.load(self.vault)[1]), 2)
+
+    def test_interview_merge_and_partial_failure_preserve_prior_success(self):
+        import question_bank
+        run, state, config, rows = self.interview_ready(FIRST + " " + SECOND)
+        first, second = rows
+        self.write_knowledge(first)
+        self.write_question(first)
+        dy.commit(run, state, config, FIRST)
+        question = question_bank.scan_questions(self.vault, config)[0]
+        qpath = self.vault / question["path"]
+        qpath.write_text(qpath.read_text() + "\n用户个人补充。\n")
+        question = question_bank.scan_questions(self.vault, config)[0]
+        self.write_knowledge(second)
+        self.write_question(second, question)
+        before = qpath.read_bytes()
+        payload = pipeline.load_json(second["interview_file"])
+        payload["questions"][0]["expected_sha256"] = "0" * 64
+        pipeline.write_json(second["interview_file"], payload)
+        with self.assertRaisesRegex(ValueError, "读取后被修改"):
+            dy.commit(run, state, config, SECOND)
+        self.assertIsNotNone(pipeline.library.find_existing(self.vault, FIRST))
+        self.assertIsNone(pipeline.library.find_existing(self.vault, SECOND))
+        self.assertEqual(qpath.read_bytes(), before)
+        self.write_question(second, question)
+        self.assertEqual(dy.commit(run, state, config, SECOND)["status"], "saved")
+        merged = question_bank.scan_questions(self.vault, config)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["source_aweme_ids"], [FIRST, SECOND])
+        self.assertIn("用户个人补充", qpath.read_text())
+
+    def test_interview_transaction_write_failure_rolls_back_all_documents(self):
+        import question_bank
+        run, state, config, rows = self.interview_ready()
+        self.write_knowledge(rows[0])
+        self.write_question(rows[0])
+        original = pipeline.library.atomic_write
+        failed = []
+        def fail_once(path, content, exclusive=False):
+            if Path(path).name == "导入总日志.md" and not failed:
+                failed.append(str(path))
+                raise OSError("synthetic disk failure")
+            return original(path, content, exclusive)
+        with patch.object(pipeline.library, "atomic_write", side_effect=fail_once):
+            with self.assertRaises(OSError):
+                dy.commit(run, state, config, FIRST)
+        self.assertTrue(failed)
+        self.assertIsNone(pipeline.library.find_existing(self.vault, FIRST))
+        self.assertEqual(question_bank.scan_questions(self.vault, config), [])
+        import unified_store
+        self.assertEqual((self.vault / unified_store.INDEX_NAME).read_bytes(), unified_store.render_index([]))
+        self.assertEqual((self.vault / unified_store.LOG_NAME).read_bytes(), unified_store.render_log([]))
+
+    def test_noninterview_rejects_question_draft_but_normal_import_still_works(self):
+        run, state, config = self.create_run(FIRST)
+        dy.plan(run, state, config)
+        with patch.object(pipeline, "prepare", side_effect=self.fake_prepare), \
+             patch.object(pipeline, "transcribe", side_effect=self.fake_transcribe):
+            ready = dy.next_item(run, state, config)
+        self.assertFalse(ready["interview_required"])
+        self.write_knowledge(ready)
+        self.write_question(ready)
+        with self.assertRaisesRegex(ValueError, "非面试类"):
+            dy.commit(run, state, config, FIRST)
+        self.assertIsNone(pipeline.library.find_existing(self.vault, FIRST))
+        Path(ready["interview_file"]).unlink()
+        self.assertEqual(dy.commit(run, state, config, FIRST)["questions"], [])
 
     def test_plain_share_plans_only_one_image_work_even_with_author_records(self):
         short = 'https://v.douyin.com/cgZocvcgTeE/'

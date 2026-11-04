@@ -53,7 +53,9 @@ def escape(value: object) -> str:
 
 def note_link(title: object, relative: str) -> str:
     label = escape(title).replace("[", "\\[").replace("]", "\\]")
-    return f"[{label}]({quote(relative, safe='/-_.~')})"
+    # Obsidian preserves URI-reserved %3D/%2B during internal-link decoding.
+    # Keep literal '=' and '+' so links resolve to the existing filename.
+    return f"[{label}]({quote(relative, safe='/-_.~=+')})"
 
 
 def link_path(value: str) -> str | None:
@@ -184,7 +186,8 @@ def validate_rendered(index: bytes, log: bytes, index_count: int, log_count: int
 
 
 def dy_changes(vault: Path, config: dict, changes: dict, events: list[dict],
-               dy_rows: list[dict], moves: dict[str, str] | None = None) -> tuple[Path, Path]:
+               dy_rows: list[dict], moves: dict[str, str] | None = None,
+               *, extra_index=(), extra_logs=()) -> tuple[Path, Path]:
     index, logs = load(vault)
     moves = moves or {}
     if moves:
@@ -249,6 +252,10 @@ def dy_changes(vault: Path, config: dict, changes: dict, events: list[dict],
                      f"[原作品]({url})" if url else "—", review,
                      escape(verified_author_name(by_path[relative]))])
 
+    extra_paths = {row["path"] for row in extra_index}
+    index = [row for row in index if row["path"] not in extra_paths]
+    index.extend(extra_index)
+    logs.extend(extra_logs)
     index_raw, log_raw = render_index(index), render_log(logs)
     validate_rendered(index_raw, log_raw, len(index), len(logs))
     index_path, log_path = vault / INDEX_NAME, vault / LOG_NAME

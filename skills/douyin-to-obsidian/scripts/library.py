@@ -129,9 +129,13 @@ def validate_analysis(data, *, strict_topics=False):
     if not isinstance(title, str) or not title.strip():
         raise ValueError("analysis.json 缺少文章标题 title。")
     title = " ".join(title.split())
+    if len(title) > 60:
+        raise ValueError("title 最多 60 字；请概括核心知识主题，将步骤、结论和案例移入 insight 或正文，不要截断标题。")
     slug(title)
     if not isinstance(tags, list) or not tags or not all(isinstance(t, str) and t.strip() for t in tags):
         raise ValueError("tags 需要非空字符串数组。")
+    if len(tags) != 5 or len({t.strip() for t in tags}) != 5:
+        raise ValueError("tags 必须恰好 5 个不重复的核心关键词；请提炼主题，不要枚举正文术语。")
     if not isinstance(category, list) or not 2 <= len(category) <= 4:
         raise ValueError("category 需要 2–4 级语义目录，例如 [\"AI\",\"Agent记忆\"]。")
     for part in category:
@@ -215,12 +219,13 @@ def managed(old, heading, content):
     return prefix + region + suffix
 
 
-def metadata_changes(vault, config, changes, events, moves=None):
+def metadata_changes(vault, config, changes, events, moves=None, *, extra_index=(), extra_logs=()):
     import review_log
     rows = scan(vault, changes)
-    if config.get("unified_only"):
+    if config.get("unified_only") or extra_index or extra_logs:
         import unified_store
-        return unified_store.dy_changes(vault, config, changes, events, rows, moves)
+        return unified_store.dy_changes(vault, config, changes, events, rows, moves,
+                                        extra_index=extra_index, extra_logs=extra_logs)
     index = inside(vault, config.get("index_file", "知识索引.md"))
     log = inside(vault, config.get("log_file", "更新日志.md"))
     if index == log or any(vault / r["path"] in (index, log) for r in rows):
@@ -354,7 +359,7 @@ def author_front(author):
     return {"douyin_author": name, "douyin_author_id": sec_uid}
 
 
-def save_note(config, vid, analysis, body, collections=(), images=(), source_url=None, author=None):
+def save_note(config, vid, analysis, body, collections=(), images=(), source_url=None, author=None, questions=()):
     vault = Path(config["vault"]).expanduser().resolve()
     analysis = validate_analysis(analysis, strict_topics=config.get("notes_dir") == "知识库")
     with locked(vault):
@@ -374,10 +379,19 @@ def save_note(config, vid, analysis, body, collections=(), images=(), source_url
         changes[path] = render_note(front, body_for_title(body, analysis["title"])).encode()
         events = [{"time": now(), "action": "新增", "path": path.relative_to(vault).as_posix(),
                    "title": analysis["title"], "source_url": source_url}]
-        index, log = metadata_changes(vault, config, changes, events)
+        extra_index, extra_logs, question_results = [], [], []
+        if questions:
+            import question_bank
+            question_results = question_bank.stage_questions(
+                vault, config, changes, extra_index, extra_logs, vid=str(vid), url=source_url,
+                note_path=path, note_title=analysis["title"],
+                questions=questions, author_front=author_front(author))
+        index, log = metadata_changes(vault, config, changes, events,
+                                      extra_index=extra_index, extra_logs=extra_logs)
         transact(vault, changes)
         return {"status": "saved", "note": str(path), "title": analysis["title"],
-                "index": str(index), "log": str(log), "written": True, "attachments": attachments}
+                "index": str(index), "log": str(log), "written": True, "attachments": attachments,
+                "questions": question_results}
 
 
 def revise_note(config, vid, analysis, body, expected_sha256, images=(), source_url=None):

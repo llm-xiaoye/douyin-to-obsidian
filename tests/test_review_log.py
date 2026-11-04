@@ -19,7 +19,7 @@ import review_log
 
 VID = '7652616197779915496'
 URL = 'https://www.douyin.com/note/' + VID
-ANALYSIS = {'title': '记忆的检验', 'category': ['AI', '记忆'], 'tags': ['memory'], 'insight': '先核验再记忆'}
+ANALYSIS = {'title': '记忆的检验', 'category': ['AI', '记忆'], 'tags': ['memory', '状态', '证据', '关系', '检验'], 'insight': '先核验再记忆'}
 
 
 def report():
